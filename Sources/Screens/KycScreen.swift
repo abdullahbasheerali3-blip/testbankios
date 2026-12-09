@@ -1,5 +1,6 @@
 import SwiftUI
 import PhotosUI
+import UIKit
 import UniformTypeIdentifiers
 
 private let kycDocumentKinds: [(String, String)] = [
@@ -7,7 +8,10 @@ private let kycDocumentKinds: [(String, String)] = [
     ("id-back", "kyc_doc_id_back"),
     ("proof-of-address", "kyc_doc_poa"),
     ("selfie", "kyc_doc_selfie"),
+    ("profile-photo", "kyc_doc_photo"),
 ]
+private let kycOptionalKinds: Set<String> = ["selfie", "profile-photo"]
+private let kycImageOnlyKinds: Set<String> = ["selfie", "profile-photo"]
 private let kycEmploymentStatuses = ["employed", "self-employed", "unemployed", "student"]
 
 private func kycEmploymentLabel(_ status: String) -> String {
@@ -74,6 +78,7 @@ private struct KycContent: View {
     @State private var showFileImporter = false
     @State private var showPhotoPicker = false
     @State private var photoItem: PhotosPickerItem?
+    @State private var showCamera = false
 
     @State private var firstName: String
     @State private var lastName: String
@@ -138,14 +143,22 @@ private struct KycContent: View {
         .confirmationDialog(tr("upload"), isPresented: $showSourceDialog, titleVisibility: .hidden) {
             Button("Photo library") { showPhotoPicker = true }
             Button("Files") { showFileImporter = true }
+            Button(tr("kyc_take_photo")) { openCamera() }
             Button(tr("cancel"), role: .cancel) { pendingKind = nil }
+        }
+        .fullScreenCover(isPresented: $showCamera) {
+            OnboardingCameraPicker { image in
+                showCamera = false
+                handleCamera(image)
+            }
+            .ignoresSafeArea()
         }
         .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
         .onChange(of: photoItem) { item in
             guard let item else { return }
             handlePhoto(item)
         }
-        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.item], allowsMultipleSelection: false) { result in
+        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: (pendingKind.map { kycImageOnlyKinds.contains($0) } ?? false) ? [.image] : [.item], allowsMultipleSelection: false) { result in
             handleFile(result)
         }
     }
@@ -242,6 +255,9 @@ private struct KycContent: View {
             Text(tr(labelKey)).font(AppFont.bodyMedium).fontWeight(.semibold).foregroundColor(Theme.onSurface)
             if let existing {
                 Text(tr("kyc_uploaded_file", existing.filename)).font(AppFont.bodySmall).foregroundColor(Theme.onSurfaceVariant)
+            } else {
+                Text(kycOptionalKinds.contains(kind) ? tr("kyc_optional") : tr("kyc_required"))
+                    .font(AppFont.bodySmall).foregroundColor(Theme.onSurfaceVariant)
             }
             HStack(spacing: 8) {
                 SecondaryButton(text: existing == nil ? tr("upload") : tr("replace"), fullWidth: false) {
@@ -377,6 +393,7 @@ private struct KycContent: View {
                 case .success(let updated):
                     app = updated
                     notice = tr("kyc_submitted_notice")
+                    addInbox("account", tr("nf_kyc_title"), tr("nf_kyc_body"))
                 case .failure(let e):
                     error = e.message
                 }
@@ -392,6 +409,27 @@ private struct KycContent: View {
         case .failure(let e):
             uploadError = e.message
         }
+    }
+
+    private func openCamera() {
+        if OnboardingCameraPicker.isAvailable {
+            showCamera = true
+        } else {
+            pendingKind = nil
+            uploadError = tr("kyc_camera_unavailable")
+        }
+    }
+
+    private func handleCamera(_ image: UIImage?) {
+        let kind = pendingKind
+        pendingKind = nil
+        guard let kind, let image else { return }
+        uploadError = nil
+        guard let data = image.jpegData(compressionQuality: 0.85) else {
+            uploadError = tr("kyc_file_read_error")
+            return
+        }
+        upload(kind: kind, filename: "camera-\(kind).jpg", mime: "image/jpeg", data: data)
     }
 
     private func handlePhoto(_ item: PhotosPickerItem) {

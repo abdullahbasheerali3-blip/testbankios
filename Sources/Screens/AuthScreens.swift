@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - Shared auth layout: branded hero on top, rounded form sheet below.
 
-private struct AuthScaffold<Content: View>: View {
+struct AuthScaffold<Content: View>: View {
     var title: String
     var subtitle: String
     @ViewBuilder var content: () -> Content
@@ -62,6 +62,9 @@ private struct RoundedCorner: Shape {
 struct LoginScreen: View {
     var onOtpRequired: (String) -> Void
     var onAuthenticated: (User) -> Void
+    var onCreateAccount: () -> Void = {}
+    /// When non-nil an "Explore Insurance" entry is shown (Android `onOpenInsurance`).
+    var onOpenInsurance: (() -> Void)? = nil
 
     @State private var username = ""
     @State private var password = ""
@@ -83,6 +86,27 @@ struct LoginScreen: View {
         loading = true
         error = nil
         let trimmed = user.trimmingCharacters(in: .whitespaces)
+        // Accounts created inside the app are verified and served entirely on-device.
+        let accounts = Services.shared.localAccounts
+        if accounts.hasUser(user) {
+            let localUser: LocalUser? = await Task.detached(priority: .userInitiated) { () -> LocalUser? in
+                accounts.authenticate(username: user, password: pass)
+            }.value
+            if let localUser = localUser {
+                if rememberCredentials {
+                    Services.shared.credentials.save(username: trimmed, password: pass)
+                    Services.shared.settings.biometricLoginEnabled = true
+                    saveForBiometric = true
+                    biometricReady = true
+                }
+                accounts.signIn(localUser)
+                onAuthenticated(localUser.toUser())
+            } else {
+                error = tr("local_invalid_credentials")
+            }
+            loading = false
+            return
+        }
         let loginResult = await apiCall { try await ApiClient.shared.login(LoginRequest(username: trimmed, password: pass)) }
         switch loginResult {
         case .failure(let e):
@@ -217,6 +241,17 @@ struct LoginScreen: View {
                     Task { await biometricSignIn() }
                 }
                 .testTag(Chaos.locator("login_biometric"))
+            }
+
+            Button(action: onCreateAccount) {
+                Text(tr("create_account_link")).font(AppFont.labelLarge)
+            }
+            .disabled(loading)
+            .accessibilityIdentifier(Chaos.locator("login_create_account"))
+
+            if let openInsurance = onOpenInsurance {
+                SecondaryButton(text: "Explore Insurance", icon: "checkmark.shield", enabled: !loading, action: openInsurance)
+                    .testTag(Chaos.locator("login_insurance"))
             }
 
             Button {

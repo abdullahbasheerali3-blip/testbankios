@@ -38,6 +38,8 @@ struct AppRoot: View {
     @State private var authenticated = false
     @State private var otpToken: String?
     @State private var displayName = ""
+    @State private var registering = false
+    @State private var insurance = false
 
     private func name(for user: User) -> String {
         if !user.displayName.isEmpty { return user.displayName }
@@ -51,6 +53,9 @@ struct AppRoot: View {
                 splash
             } else if authenticated {
                 HomeShell(displayName: displayName, onLogout: logout)
+            } else if insurance {
+                // Insurance is fully local; leaving it returns to the banking login screen.
+                InsuranceRoot(onExit: { insurance = false })
             } else if let token = otpToken {
                 OtpScreen(otpToken: token, onBack: { otpToken = nil }, onVerified: { user in
                     addInbox("security", tr("nf_signin_title"), tr("nf_signin_body"))
@@ -58,13 +63,25 @@ struct AppRoot: View {
                     authenticated = true
                     otpToken = nil
                 })
-            } else {
-                LoginScreen(onOtpRequired: { otpToken = $0 }, onAuthenticated: { user in
-                    addInbox("security", tr("nf_signin_title"), tr("nf_signin_body"))
+            } else if registering {
+                RegisterScreen(onBack: { registering = false }, onRegistered: { user in
                     displayName = name(for: user)
                     authenticated = true
+                    registering = false
                     otpToken = nil
                 })
+            } else {
+                LoginScreen(
+                    onOtpRequired: { otpToken = $0 },
+                    onAuthenticated: { user in
+                        addInbox("security", tr("nf_signin_title"), tr("nf_signin_body"))
+                        displayName = name(for: user)
+                        authenticated = true
+                        otpToken = nil
+                    },
+                    onCreateAccount: { registering = true },
+                    onOpenInsurance: { insurance = true }
+                )
             }
         }
         .task { await bootstrap() }
@@ -115,6 +132,9 @@ struct HomeShell: View {
 
     @State private var tab: AppTab = .overview
     @State private var showSettings = false
+    @State private var showNotifications = false
+    @State private var moreStart: String?
+    @ObservedObject private var inbox = Services.shared.notifications
 
     var body: some View {
         VStack(spacing: 0) {
@@ -123,14 +143,20 @@ struct HomeShell: View {
                 Theme.background
                 if showSettings {
                     SettingsScreen()
+                } else if showNotifications {
+                    NotificationsScreen()
                 } else {
                     switch tab {
-                    case .overview: DashboardScreen(displayName: displayName, onOpenTab: { tab = $0 })
+                    case .overview:
+                        DashboardScreen(displayName: displayName,
+                                        onOpenTab: { tab = $0 },
+                                        onOpenMore: { key in moreStart = key; tab = .more })
                     case .payments: PaymentsHubScreen()
                     case .cards: CardsScreen()
                     case .borrow: LoansScreen()
                     case .more:
                         MoreHubScreen(displayName: displayName,
+                                      initialSection: moreStart,
                                       onOpenTab: { tab = $0 },
                                       onOpenSettings: { showSettings = true },
                                       onLogout: onLogout)
@@ -148,7 +174,8 @@ struct HomeShell: View {
             AppLogo(size: 36)
             Text(tr("app_name")).font(AppFont.titleMedium).foregroundColor(.white)
             Spacer()
-            topBarAction("gearshape.fill", label: tr("settings"), id: "top_settings") { showSettings = true }
+            notificationsAction
+            topBarAction("gearshape.fill", label: tr("settings"), id: "top_settings") { showNotifications = false; showSettings = true }
             topBarAction("rectangle.portrait.and.arrow.right", label: tr("logout"), id: "top_logout", action: onLogout)
         }
         .padding(.leading, 16)
@@ -156,6 +183,35 @@ struct HomeShell: View {
         .padding(.top, 8)
         .padding(.bottom, 10)
         .background(Brand.navy.ignoresSafeArea(edges: .top))
+    }
+
+    private var notificationsAction: some View {
+        let unread: Int = { _ = inbox.version; return inbox.unreadCount() }()
+        return Button {
+            showSettings = false
+            showNotifications = true
+        } label: {
+            Circle().fill(Color.white.opacity(0.12))
+                .frame(width: 38, height: 38)
+                .overlay(Image(systemName: "bell.fill").font(.system(size: 16)).foregroundColor(.white))
+                .overlay(alignment: .topTrailing) {
+                    if unread > 0 {
+                        Text(unread > 99 ? "99+" : String(unread))
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundColor(.white)
+                            .lineLimit(1)
+                            .padding(.horizontal, 4)
+                            .frame(minWidth: 20, minHeight: 20)
+                            .background(Capsule().fill(Brand.rose))
+                            .overlay(Capsule().stroke(Brand.navy, lineWidth: 1.5))
+                            .offset(x: 5, y: -5)
+                            .accessibilityIdentifier("notification_badge")
+                    }
+                }
+                .frame(width: 44, height: 44)
+        }
+        .accessibilityLabel(tr("title_notifications"))
+        .accessibilityIdentifier("top_notifications")
     }
 
     private func topBarAction(_ icon: String, label: String, id: String, action: @escaping () -> Void) -> some View {
@@ -172,9 +228,11 @@ struct HomeShell: View {
     private var bottomBar: some View {
         HStack(spacing: 0) {
             ForEach(AppTab.allCases, id: \.self) { item in
-                let selected = !showSettings && tab == item
+                let selected = !showSettings && !showNotifications && tab == item
                 Button {
                     showSettings = false
+                    showNotifications = false
+                    moreStart = nil
                     tab = item
                 } label: {
                     VStack(spacing: 4) {

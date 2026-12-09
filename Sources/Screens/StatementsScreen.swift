@@ -121,14 +121,22 @@ private struct StatementsContent: View {
             summaryRow(tr("closing"), formatMinor(detail.totals.closingMinor, detail.totals.currency))
             summaryRow(tr("transactions"), String(detail.totals.txCount))
             HStack(spacing: 8) {
-                SecondaryButton(text: "PDF", icon: "doc.richtext", enabled: !downloading) {
-                    download(detail.id, format: "pdf")
+                if ApiClient.shared.localBackend == nil {
+                    SecondaryButton(text: "PDF", icon: "doc.richtext", enabled: !downloading) {
+                        download(detail.id, format: "pdf")
+                    }
+                    .testTag("statement_pdf")
+                    SecondaryButton(text: "CSV", icon: "tablecells", enabled: !downloading) {
+                        download(detail.id, format: "csv")
+                    }
+                    .testTag("statement_csv")
+                } else {
+                    // Local accounts have no server: export the CSV from on-device data.
+                    SecondaryButton(text: "CSV", icon: "tablecells", enabled: !downloading) {
+                        shareLocalCsv(detail.id)
+                    }
+                    .testTag("statement_csv")
                 }
-                .testTag("statement_pdf")
-                SecondaryButton(text: "CSV", icon: "tablecells", enabled: !downloading) {
-                    download(detail.id, format: "csv")
-                }
-                .testTag("statement_csv")
             }
         }
     }
@@ -156,6 +164,18 @@ private struct StatementsContent: View {
             case .success(let url): shareItem = StatementShareItem(url: url)
             case .failure(let e): detailError = e.message
             }
+        }
+    }
+
+    private func shareLocalCsv(_ id: String) {
+        detailError = nil
+        guard let backend = ApiClient.shared.localBackend, let export = backend.csvForStatement(id: id) else { return }
+        let url: URL = FileManager.default.temporaryDirectory.appendingPathComponent(export.name)
+        do {
+            try export.csv.write(to: url, atomically: true, encoding: .utf8)
+            shareItem = StatementShareItem(url: url)
+        } catch {
+            detailError = tr("err_generic")
         }
     }
 }

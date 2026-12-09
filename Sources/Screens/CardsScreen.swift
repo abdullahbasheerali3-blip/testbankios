@@ -1,32 +1,120 @@
 import SwiftUI
 
+// Cards tab: list -> card detail -> add card (port of Android ui/CardsScreen.kt).
+
+struct CardsPayload {
+    var cards: [BankCard]
+    var accounts: [Account]
+}
+
 struct CardsScreen: View {
     var body: some View {
-        Loadable(key: "cards", load: { await apiCall { try await ApiClient.shared.cards() } }) { (page: CardPage) in
-            CardsContent(initial: page.items)
+        Loadable(key: "cards", load: {
+            await apiCall { () async throws -> CardsPayload in
+                let cards: CardPage = try await ApiClient.shared.cards()
+                let accounts: AccountPage = try await ApiClient.shared.accounts(page: 1, pageSize: 100)
+                return CardsPayload(cards: cards.items, accounts: accounts.items)
+            }
+        }) { (payload: CardsPayload) in
+            CardsContent(initial: payload.cards, accounts: payload.accounts)
         }
         .background(Theme.background)
     }
 }
 
-private struct CardsContent: View {
-    @State private var cards: [BankCard]
-    @State private var actionError: String?
+private enum CardsRoute: Equatable {
+    case list
+    case add
+    case card(String)
+}
 
-    init(initial: [BankCard]) {
-        _cards = State(initialValue: initial)
+struct CardsContent: View {
+    let accounts: [Account]
+    @State private var apiCards: [BankCard]
+    @State private var actionError: String? = nil
+    @State private var version: Int = 0
+    @State private var route: CardsRoute = .list
+
+    init(initial: [BankCard], accounts: [Account]) {
+        _apiCards = State(initialValue: initial)
+        self.accounts = accounts
+    }
+
+    private var store: CardStore { Services.shared.cards }
+    private var holder: String { apiCards.first?.holderName ?? "" }
+
+    /// Server cards + cards created on this device. Local cards are shared storage, so only show those tied to
+    /// one of the signed-in user's accounts.
+    private var cards: [BankCard] {
+        let merged: [BankCard] = store.merged(api: apiCards, holderFallback: holder)
+        return merged.filter { c in
+            !store.isLocal(cardId: c.id) || accounts.contains(where: { $0.id == c.accountId })
+        }
     }
 
     var body: some View {
+        switch route {
+        case .list:
+            listView
+        case .add:
+            SubScreen(title: tr("card_add_title"), onBack: { route = .list }) {
+                AddCardView(
+                    accounts: accounts,
+                    defaultHolder: holder,
+                    existingLocal: store.localCards().count,
+                    onCreated: { (id: String) in
+                        version += 1
+                        route = .card(id)
+                    }
+                )
+            }
+        case .card(let id):
+            detailView(id)
+        }
+    }
+
+    // MARK: detail route
+
+    @ViewBuilder
+    private func detailView(_ id: String) -> some View {
+        if let card = cards.first(where: { $0.id == id }) {
+            SubScreen(title: CardsKit.cardName(card), onBack: { route = .list }) {
+                CardDetailView(
+                    card: card,
+                    accounts: accounts,
+                    version: version,
+                    error: actionError,
+                    onChanged: { version += 1 },
+                    onToggleFreeze: { toggleFreeze(card) },
+                    onOpen: { (newId: String) in route = .card(newId) },
+                    onGone: { route = .list }
+                )
+                .id(card.id)
+            }
+        } else {
+            Color.clear.onAppear { route = .list }
+        }
+    }
+
+    // MARK: list route
+
+    @ViewBuilder
+    private var listView: some View {
+        let _ = version
+        let shown: [BankCard] = cards
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
                     ScreenHeader(title: tr("title_cards"), subtitle: tr("subtitle_cards"))
                     ErrorBanner(message: actionError)
+                    SecondaryButton(text: tr("card_add"), icon: "plus") { route = .add }
+                        .testTag(Chaos.locator("card_add"))
                 }
-                ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+                ForEach(Array(shown.enumerated()), id: \.element.id) { index, card in
                     VStack(spacing: 12) {
-                        CardVisual(card: card, index: index)
+                        BankCardVisual(card: card, brand: store.brand(of: card), index: index)
+                            .contentShape(Rectangle())
+                            .onTapGesture { route = .card(card.id) }
                         cardActionRow(card)
                     }
                 }
@@ -36,29 +124,29 @@ private struct CardsContent: View {
         }
     }
 
-    private func isActive(_ card: BankCard) -> Bool {
-        card.status.lowercased() == "active"
-    }
-
     private func cardActionRow(_ card: BankCard) -> some View {
-        HStack {
+        let status: String = card.status.lowercased()
+        let settings: CardSettings = store.settings(cardId: card.id)
+        let currency: String = accounts.first(where: { $0.id == card.accountId })?.currency ?? "EUR"
+        return HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(cardTypeLabel(card.type)).font(AppFont.titleMedium).foregroundColor(Theme.onSurface)
                 Text(tr("linked_account", card.accountId)).font(AppFont.bodySmall).foregroundColor(Theme.onSurfaceVariant)
+                Text(tr("card_limits_short", formatMinor(settings.dailyLimitMinor, currency)))
+                    .font(AppFont.labelSmall).foregroundColor(Theme.onSurfaceVariant)
             }
             Spacer(minLength: 8)
-            if isActive(card) {
-                SecondaryButton(text: tr("freeze"), icon: "snowflake", fullWidth: false) {
-                    toggle(card, freeze: true)
-                }
-                .frame(height: 44)
-                .testTag(Chaos.locator("card_freeze_\(card.id)"))
+            if status == "active" {
+                SecondaryButton(text: tr("freeze"), icon: "snowflake", fullWidth: false) { toggleFreeze(card) }
+                    .frame(height: 44)
+                    .testTag(Chaos.locator("card_freeze_\(card.id)"))
+            } else if status == "frozen" {
+                PrimaryButton(text: tr("unfreeze"), icon: "lock.open.fill", fullWidth: false) { toggleFreeze(card) }
+                    .frame(height: 44)
+                    .testTag(Chaos.locator("card_unfreeze_\(card.id)"))
             } else {
-                PrimaryButton(text: tr("unfreeze"), icon: "lock.open.fill", fullWidth: false) {
-                    toggle(card, freeze: false)
-                }
-                .frame(height: 44)
-                .testTag(Chaos.locator("card_unfreeze_\(card.id)"))
+                SecondaryButton(text: tr("card_manage"), fullWidth: false) { route = .card(card.id) }
+                    .frame(height: 44)
             }
         }
         .padding(.leading, 18)
@@ -69,20 +157,37 @@ private struct CardsContent: View {
         .shadow(color: .black.opacity(0.05), radius: 4, y: 2)
     }
 
-    private func toggle(_ card: BankCard, freeze: Bool) {
-        let cardId = card.id
+    // MARK: freeze / unfreeze
+
+    private func toggleFreeze(_ card: BankCard) {
         Task { @MainActor in
             await requestApproval {
                 Task { @MainActor in
                     actionError = nil
-                    let result = await apiCall { () async throws -> BankCard in
-                        freeze ? try await ApiClient.shared.freezeCard(id: cardId) : try await ApiClient.shared.unfreezeCard(id: cardId)
-                    }
-                    switch result {
-                    case .success(let updated):
-                        cards = cards.map { $0.id == updated.id ? updated : $0 }
-                    case .failure(let e):
-                        actionError = e.message
+                    let freezing: Bool = card.status.lowercased() == "active"
+                    let titleKey: String = freezing ? "nf_card_frozen_title" : "nf_card_unfrozen_title"
+                    let bodyKey: String = freezing ? "nf_card_frozen_body" : "nf_card_unfrozen_body"
+                    let event: String = freezing ? "frozen" : "unfrozen"
+                    let cardId: String = card.id
+                    if store.isLocal(cardId: cardId) {
+                        CardsKit.setStatus(store, card, freezing ? "frozen" : "active")
+                        store.logEvent(cardId: cardId, code: event)
+                        CardsKit.notify(titleKey, tr(bodyKey, CardsKit.cardName(card)))
+                        version += 1
+                    } else {
+                        let result = await apiCall { () async throws -> BankCard in
+                            if freezing { return try await ApiClient.shared.freezeCard(id: cardId) }
+                            return try await ApiClient.shared.unfreezeCard(id: cardId)
+                        }
+                        switch result {
+                        case .success(let updated):
+                            apiCards = apiCards.map { $0.id == updated.id ? updated : $0 }
+                            store.logEvent(cardId: cardId, code: event)
+                            CardsKit.notify(titleKey, tr(bodyKey, CardsKit.cardName(card)))
+                            version += 1
+                        case .failure(let e):
+                            actionError = e.message
+                        }
                     }
                 }
             }
@@ -90,99 +195,151 @@ private struct CardsContent: View {
     }
 }
 
-private func cardGradient(_ card: BankCard, _ index: Int) -> LinearGradient {
-    let colors: [Color]
-    if card.status.lowercased() != "active" {
-        colors = [Color(hex: 0x4B5563), Color(hex: 0x1F2937)]
-    } else if card.type.lowercased() == "credit" {
-        colors = [Color(hex: 0x1B1035), Color(hex: 0x4C2A9A), Brand.violet]
-    } else if index % 2 == 1 {
-        colors = [Color(hex: 0x053B3A), Color(hex: 0x0C7C73), Brand.teal]
-    } else {
-        colors = [Brand.navy, Brand.navyMid, Brand.royal]
+// MARK: - Add card
+
+struct AddCardView: View {
+    let accounts: [Account]
+    let defaultHolder: String
+    let existingLocal: Int
+    var onCreated: (String) -> Void
+
+    @State private var holder: String
+    @State private var accountId: String
+    @State private var type: Int = 0   // 0 debit, 1 credit
+    @State private var form: Int = 0   // 0 physical, 1 virtual
+    @State private var brand: Int = 0  // 0 visa, 1 mastercard
+    @State private var daily: String = "1000"
+    @State private var monthly: String = "5000"
+    @State private var accepted: Bool = false
+    @State private var error: String? = nil
+
+    init(accounts: [Account], defaultHolder: String, existingLocal: Int, onCreated: @escaping (String) -> Void) {
+        self.accounts = accounts
+        self.defaultHolder = defaultHolder
+        self.existingLocal = existingLocal
+        self.onCreated = onCreated
+        _holder = State(initialValue: defaultHolder)
+        _accountId = State(initialValue: accounts.first?.id ?? "")
     }
-    return LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-}
 
-private struct CardVisual: View {
-    let card: BankCard
-    let index: Int
+    private var currency: String { accounts.first(where: { $0.id == accountId })?.currency ?? "EUR" }
 
-    private var frozen: Bool { card.status.lowercased() != "active" }
+    private func accountLabel(_ a: Account) -> String { "\(a.name) · \(maskIban(a.iban))" }
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 26, style: .continuous).fill(cardGradient(card, index))
-            Canvas { ctx, size in
-                let c = CGPoint(x: size.width * 0.92, y: size.height * 0.10)
-                for i in 1...4 {
-                    let r = size.width * (0.12 + CGFloat(i) * 0.11)
-                    ctx.stroke(Path(ellipseIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)),
-                               with: .color(Color.white.opacity(0.08)), lineWidth: 1.5)
-                }
-                let r2 = size.width * 0.28
-                ctx.fill(Path(ellipseIn: CGRect(x: -r2, y: size.height - r2, width: r2 * 2, height: r2 * 2)),
-                         with: .color(Color.white.opacity(0.06)))
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                ScreenHeader(title: tr("card_add_title"), subtitle: tr("card_add_subtitle"))
 
-            VStack(alignment: .leading) {
-                HStack {
-                    Text(tr("app_name").uppercased())
-                        .font(.system(size: 12, weight: .bold))
-                        .tracking(1.5)
-                        .foregroundColor(.white)
-                    Spacer()
-                    StatusPill(status: card.status)
-                        .background(Capsule().fill(Color.white))
+                SectionCard(title: tr("card_details"), icon: "creditcard") {
+                    AppTextField(label: tr("card_holder_name"), text: $holder,
+                                 locator: Chaos.locator("card_new_holder"), capitalization: .words)
+                        .onChange(of: holder) { _ in error = nil }
+                    Selector(
+                        label: tr("card_link_account"),
+                        selectedLabel: accounts.first(where: { $0.id == accountId }).map { accountLabel($0) } ?? tr("select_account"),
+                        options: accounts.map { ($0.id, accountLabel($0)) },
+                        locator: Chaos.locator("card_new_account"),
+                        onSelected: { (id: String) in accountId = id; error = nil }
+                    )
+                    Text(tr("card_type")).font(AppFont.labelMedium).foregroundColor(Theme.onSurfaceVariant)
+                    SegmentedTabs(options: [tr("card_debit"), tr("card_credit")], selected: $type)
+                    Text(tr("card_form")).font(AppFont.labelMedium).foregroundColor(Theme.onSurfaceVariant)
+                    SegmentedTabs(options: [tr("card_physical"), tr("card_virtual")], selected: $form)
+                    Text(tr("card_network")).font(AppFont.labelMedium).foregroundColor(Theme.onSurfaceVariant)
+                    SegmentedTabs(options: ["Visa", "Mastercard"], selected: $brand)
                 }
-                Spacer()
-                HStack(spacing: 12) {
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(LinearGradient(colors: [Color(hex: 0xFFE08A), Color(hex: 0xD9A441)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                        .frame(width: 44, height: 32)
-                    Image(systemName: "wave.3.right")
-                        .font(.system(size: 22))
-                        .foregroundColor(Color.white.opacity(0.85))
-                }
-                Spacer()
-                Text(card.maskedPan)
-                    .font(.system(size: 21, weight: .medium, design: .monospaced))
-                    .tracking(2)
-                    .foregroundColor(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tr("card_holder")).font(AppFont.labelSmall).foregroundColor(Color.white.opacity(0.6))
-                        Text(card.holderName.uppercased()).font(AppFont.labelLarge).foregroundColor(.white).lineLimit(1)
-                    }
-                    Spacer()
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(tr("card_expires")).font(AppFont.labelSmall).foregroundColor(Color.white.opacity(0.6))
-                        Text(card.expiry).font(AppFont.labelLarge).foregroundColor(.white)
-                    }
-                    .padding(.trailing, 14)
-                    ZStack(alignment: .leading) {
-                        Circle().fill(Color(hex: 0xEB5757).opacity(0.95)).frame(width: 30, height: 30)
-                        Circle().fill(Brand.amber.opacity(0.9)).frame(width: 30, height: 30).offset(x: 16)
-                    }
-                    .frame(width: 46, height: 30)
-                }
-                .padding(.top, 10)
-            }
-            .padding(22)
 
-            if frozen {
-                RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Color(hex: 0x111827).opacity(0.35))
-                VStack(spacing: 8) {
-                    Circle().fill(Color.white.opacity(0.18)).frame(width: 56, height: 56)
-                        .overlay(Image(systemName: "lock.fill").font(.system(size: 26)).foregroundColor(.white))
-                    Text(tr("card_frozen")).font(AppFont.titleSmall).foregroundColor(.white)
+                SectionCard(title: tr("card_limits"), icon: "banknote") {
+                    AppTextField(label: "\(tr("card_daily_limit")) (\(currency))", text: $daily,
+                                 locator: Chaos.locator("card_new_daily"), keyboard: .decimalPad)
+                        .onChange(of: daily) { _ in error = nil }
+                    AppTextField(label: "\(tr("card_monthly_limit")) (\(currency))", text: $monthly,
+                                 locator: Chaos.locator("card_new_monthly"), keyboard: .decimalPad)
+                        .onChange(of: monthly) { _ in error = nil }
                 }
+
+                Button {
+                    accepted.toggle()
+                    error = nil
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: accepted ? "checkmark.square.fill" : "square")
+                            .font(.system(size: 22))
+                            .foregroundColor(accepted ? Theme.primary : Theme.onSurfaceVariant)
+                        Text(tr("card_terms")).font(AppFont.bodyMedium).foregroundColor(Theme.onSurface)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(Chaos.locator("card_terms"))
+
+                ErrorBanner(message: error, title: tr("card_add_failed"))
+                PrimaryButton(text: tr("card_create"), icon: "plus") { create() }
+                    .testTag(Chaos.locator("card_create"))
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Theme.background)
+    }
+
+    private func create() {
+        let name: String = holder.trimmed.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        let d: Int64? = CardsKit.parseMinor(daily)
+        let m: Int64? = CardsKit.parseMinor(monthly)
+
+        if !fullMatch(name, "\\p{L}[\\p{L} .'-]{1,24}\\p{L}\\.?") {
+            error = tr("card_err_name"); return
+        }
+        if accountId.isBlank {
+            error = tr("card_err_account"); return
+        }
+        guard let dailyMinor = d, let monthlyMinor = m else {
+            error = tr("card_limit_invalid"); return
+        }
+        if dailyMinor > monthlyMinor {
+            error = tr("card_limit_daily_gt_monthly"); return
+        }
+        if monthlyMinor > CardsKit.maxMonthlyLimit {
+            error = tr("card_limit_too_high"); return
+        }
+        if existingLocal >= CardsKit.maxLocalCards {
+            error = tr("card_err_max", CardsKit.maxLocalCards); return
+        }
+        if !accepted {
+            error = tr("card_err_terms"); return
+        }
+        error = nil
+
+        let chosenAccount: String = accountId
+        let brandKey: String = brand == 0 ? "visa" : "mastercard"
+        let virtual: Bool = form == 1
+        let cardType: String = type == 0 ? "debit" : "credit"
+        let created: (String) -> Void = onCreated
+
+        Task { @MainActor in
+            await requestApproval {
+                let store: CardStore = Services.shared.cards
+                let id: String = CardsKit.newLocalId()
+                let card = LocalCard(
+                    id: id, accountId: chosenAccount, holderName: name.uppercased(), brand: brandKey,
+                    type: cardType, form: virtual ? "virtual" : "physical",
+                    pan: CardStore.generatePan(brand: brandKey), cvv: CardStore.generateCvv(), expiry: CardStore.newExpiry(),
+                    status: virtual ? "active" : "inactive", createdAt: TimeKit.nowInstant()
+                )
+                var settings = CardSettings(cardId: id)
+                settings.dailyLimitMinor = dailyMinor
+                settings.monthlyLimitMinor = monthlyMinor
+                store.addLocalCard(card, settings: settings)
+                store.logEvent(cardId: id, code: "created")
+                if virtual { store.logEvent(cardId: id, code: "activated") }
+                let label: String = "\(cardTypeLabel(card.type)) •••• \(String(card.pan.suffix(4)))"
+                CardsKit.notify("nf_card_created_title",
+                                tr(virtual ? "nf_card_created_virtual" : "nf_card_created_physical", label))
+                created(id)
             }
         }
-        .aspectRatio(1.586, contentMode: .fit)
-        .shadow(color: Brand.navy.opacity(0.35), radius: 12, y: 6)
     }
 }

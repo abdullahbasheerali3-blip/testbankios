@@ -8,10 +8,11 @@ res = sys.argv[1]
 out_root = os.path.join(os.path.dirname(__file__), "..", "Resources")
 
 def convert(value: str) -> str:
-    v = value.replace("\'", "'").replace('\\"', '"').replace("\n", "\n")
+    # Android escapes: \' -> ', \" -> ", \n -> newline, \\ -> backslash
+    v = value.replace("\\\\", "\u0000").replace("\\'", "'").replace('\\"', '"').replace("\\n", "\n").replace("\u0000", "\\")
     v = re.sub(r"%(\d+)\$s", r"%\1$@", v)
     v = re.sub(r"(?<!%)%s", "%@", v)
-    v = v.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\n")
+    v = v.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
     return v
 
 for lang, folder in (("en", "values"), ("ar", "values-ar")):

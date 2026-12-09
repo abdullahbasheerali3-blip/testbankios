@@ -32,7 +32,19 @@ struct MoreHubScreen: View {
     var onOpenSettings: () -> Void
     var onLogout: () -> Void = {}
 
-    @State private var section = "menu"
+    @State private var section: String
+
+    init(displayName: String = "",
+         initialSection: String? = nil,
+         onOpenTab: @escaping (AppTab) -> Void,
+         onOpenSettings: @escaping () -> Void,
+         onLogout: @escaping () -> Void = {}) {
+        self.displayName = displayName
+        self.onOpenTab = onOpenTab
+        self.onOpenSettings = onOpenSettings
+        self.onLogout = onLogout
+        _section = State(initialValue: initialSection ?? "menu")
+    }
 
     private func open(_ action: MoreAction) {
         switch action.key {
@@ -46,6 +58,8 @@ struct MoreHubScreen: View {
     var body: some View {
         Group {
             switch section {
+            case "transactions":
+                SubScreen(title: tr("title_transactions"), onBack: { section = "menu" }) { TransactionsScreen() }
             case "statements":
                 SubScreen(title: tr("title_statements"), onBack: { section = "menu" }) { StatementsScreen() }
             case "kyc":
@@ -66,6 +80,7 @@ struct MoreHubScreen: View {
 
     private var menu: some View {
         let money = [
+            MoreAction(key: "transactions", title: tr("title_transactions"), subtitle: tr("subtitle_transactions"), icon: "receipt", tint: Brand.mint),
             MoreAction(key: "statements", title: tr("title_statements"), subtitle: tr("subtitle_statements"), icon: "doc.text.fill", tint: Brand.royal),
             MoreAction(key: "standing", title: tr("title_standing"), subtitle: tr("subtitle_standing"), icon: "repeat", tint: Brand.teal),
             MoreAction(key: "beneficiaries", title: tr("beneficiaries"), subtitle: tr("beneficiaries_subtitle"), icon: "person.2.fill", tint: Brand.violet),

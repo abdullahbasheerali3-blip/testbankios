@@ -375,7 +375,7 @@
 "receipt_share" = "مشاركة الإيصال";
 "receipt_made_at" = "تاريخ العملية";
 "receipt_payment_id" = "رقم التحويل";
-"receipt_share_text" = "إيصال تحويل من بنك اختبار إكسبليو\\nالمبلغ: %1$@\\nإلى: %2$@\\nمن: %3$@\\nالتاريخ: %4$@\\nالمرجع: %5$@\\nرقم التحويل: %6$@\\nالحالة: %7$@";
+"receipt_share_text" = "إيصال تحويل من بنك اختبار إكسبليو\nالمبلغ: %1$@\nإلى: %2$@\nمن: %3$@\nالتاريخ: %4$@\nالمرجع: %5$@\nرقم التحويل: %6$@\nالحالة: %7$@";
 "title_notifications" = "الإشعارات";
 "subtitle_notifications" = "تنبيهات التحويلات والبطاقات والأمان.";
 "notif_mark_all" = "تحديد الكل كمقروء";
@@ -698,7 +698,7 @@
 "dash_copy_iban" = "نسخ IBAN";
 "dash_iban_copied" = "تم نسخ IBAN";
 "dash_share" = "مشاركة التفاصيل";
-"dash_share_text" = "%1$@\\nIBAN: %2$@\\nBIC: %3$@\\nصاحب الحساب: %4$@";
+"dash_share_text" = "%1$@\nIBAN: %2$@\nBIC: %3$@\nصاحب الحساب: %4$@";
 "dash_view_all" = "عرض الكل";
 "dash_no_activity" = "لا توجد معاملات بعد.";
 "dash_loading" = "جارٍ التحميل…";

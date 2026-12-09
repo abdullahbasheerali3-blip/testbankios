@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct BeneficiaryScreen: View {
+    var startWithForm: Bool = false
+
     @State private var beneficiaries: [Beneficiary] = []
     @State private var search = ""
     @State private var statusFilter = "All"
@@ -8,7 +10,8 @@ struct BeneficiaryScreen: View {
     @State private var actionError: String?
     @State private var showValidation = false
     @State private var saving = false
-    @State private var showForm = false
+    @State private var showForm: Bool = false
+    @State private var appliedStart: Bool = false
     @State private var editingId: String?
     @State private var formName = ""
     @State private var formNickname = ""
@@ -80,7 +83,13 @@ struct BeneficiaryScreen: View {
                 )
             }
         }
-        .task { await reload() }
+        .task {
+            if startWithForm && !appliedStart {
+                appliedStart = true
+                showForm = true
+            }
+            await reload()
+        }
         .alert(tr("ben_delete_title"),
                isPresented: Binding(get: { deleteTarget != nil }, set: { if !$0 { deleteTarget = nil } }),
                presenting: deleteTarget) { target in

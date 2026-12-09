@@ -184,6 +184,7 @@ private struct PinSetupSheet: View {
                         error = tr("mpin_mismatch")
                     } else {
                         pm.setPin(pin)
+                        addInbox("security", tr("nf_mpin_title"), tr("nf_mpin_body"))
                         onSaved()
                     }
                 }
