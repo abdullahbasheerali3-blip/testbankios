@@ -27,9 +27,10 @@ spec = {
     "LoanTimelineEntry": [("status", "String", S), ("at", "String", S), ("note", "String", S)],
     "LoanApplication": [("id", "String", S), ("userId", "String", S), ("product", "String", S), ("amountMinor", "Int64", "0"), ("currency", "String", '"EUR"'), ("termMonths", "Int", "0"), ("status", "String", '"received"'), ("timeline", "[LoanTimelineEntry]", "[]"), ("createdAt", "String", S)],
 }
+spec["Transaction"] = [("id", "String", S), ("accountId", "String", S), ("bookedAt", "String", S), ("valueDate", "String", S), ("amountMinor", "Int64", "0"), ("currency", "String", '"EUR"'), ("counterparty", "String", S), ("reference", "String", S), ("category", "String", S), ("balanceAfterMinor", "Int64", "0")]
 pages = {"AccountPage": "Account", "BeneficiaryPage": "Beneficiary", "CardPage": "BankCard", "StandingOrderPage": "StandingOrder",
          "KycDocumentPage": "KycDocument", "LoanPage": "Loan", "LoanApplicationPage": "LoanApplication"}
-ident = {"Beneficiary", "Account", "BankCard", "Statement", "StandingOrder", "KycDocument", "LoanProduct", "Loan", "LoanApplication", "Payment"}
+ident = {"Transaction", "Beneficiary", "Account", "BankCard", "Statement", "StandingOrder", "KycDocument", "LoanProduct", "Loan", "LoanApplication", "Payment"}
 
 HEADER = '''import Foundation
 
@@ -122,6 +123,25 @@ struct LoanApplicationRequest: Encodable {
 '''
 
 FOOTER = '''
+struct TransactionPage: Decodable {
+    var items: [Transaction] = []
+    var page: Int = 1
+    var pageSize: Int = 0
+    var totalCount: Int = 0
+    enum CodingKeys: String, CodingKey { case items, page, pageSize, totalCount }
+    init() {}
+    init(items: [Transaction], page: Int, pageSize: Int, totalCount: Int) {
+        self.items = items; self.page = page; self.pageSize = pageSize; self.totalCount = totalCount
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        items = c.v(.items, [])
+        page = c.v(.page, 1)
+        pageSize = c.v(.pageSize, 0)
+        totalCount = c.v(.totalCount, 0)
+    }
+}
+
 struct OtpResponse: Decodable {
     var user: User = User()
     enum CodingKeys: String, CodingKey { case user }

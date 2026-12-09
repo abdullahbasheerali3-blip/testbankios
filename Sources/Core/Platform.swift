@@ -44,8 +44,10 @@ enum LocalNotifier {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
     }
 
-    /// Show a local notification after `delay` seconds (default 2.5s like Android).
-    static func schedule(title: String, message: String, delay: TimeInterval = 2.5) {
+    /// Records the alert in the in-app inbox immediately and posts a system notification after `delay`
+    /// seconds (default 2.5s like Android).
+    static func schedule(title: String, message: String, delay: TimeInterval = 2.5, type: String = "account") {
+        Services.shared.notifications.add(type: type, title: title, body: message)
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = message

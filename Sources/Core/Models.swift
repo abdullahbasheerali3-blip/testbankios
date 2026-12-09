@@ -569,6 +569,35 @@ extension LoanApplication {
     }
 }
 
+struct Transaction: Codable, Hashable, Identifiable {
+    var id: String = ""
+    var accountId: String = ""
+    var bookedAt: String = ""
+    var valueDate: String = ""
+    var amountMinor: Int64 = 0
+    var currency: String = "EUR"
+    var counterparty: String = ""
+    var reference: String = ""
+    var category: String = ""
+    var balanceAfterMinor: Int64 = 0
+}
+extension Transaction {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = c.v(.id, id)
+        accountId = c.v(.accountId, accountId)
+        bookedAt = c.v(.bookedAt, bookedAt)
+        valueDate = c.v(.valueDate, valueDate)
+        amountMinor = c.v(.amountMinor, amountMinor)
+        currency = c.v(.currency, currency)
+        counterparty = c.v(.counterparty, counterparty)
+        reference = c.v(.reference, reference)
+        category = c.v(.category, category)
+        balanceAfterMinor = c.v(.balanceAfterMinor, balanceAfterMinor)
+    }
+}
+
 // MARK: - Paged list wrappers (server returns { items: [...] })
 
 struct AccountPage: Decodable {
@@ -605,6 +634,25 @@ struct LoanApplicationPage: Decodable {
     var items: [LoanApplication] = []
     enum CodingKeys: String, CodingKey { case items }
     init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); items = c.v(.items, []) }
+}
+
+struct TransactionPage: Decodable {
+    var items: [Transaction] = []
+    var page: Int = 1
+    var pageSize: Int = 0
+    var totalCount: Int = 0
+    enum CodingKeys: String, CodingKey { case items, page, pageSize, totalCount }
+    init() {}
+    init(items: [Transaction], page: Int, pageSize: Int, totalCount: Int) {
+        self.items = items; self.page = page; self.pageSize = pageSize; self.totalCount = totalCount
+    }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        items = c.v(.items, [])
+        page = c.v(.page, 1)
+        pageSize = c.v(.pageSize, 0)
+        totalCount = c.v(.totalCount, 0)
+    }
 }
 
 struct OtpResponse: Decodable {

@@ -12,7 +12,18 @@ final class Services {
     let pin = PinManager()
     let credentials = CredentialStore()
     let kyc = KycStore()
-    private init() {}
+    let localAccounts: LocalAccountStore
+    let localApi: LocalApi
+    let serviceStore: ServiceStore
+    let notifications = NotificationStore()
+    let cards = CardStore()
+
+    private init() {
+        let accounts = LocalAccountStore()
+        localAccounts = accounts
+        localApi = LocalApi(store: accounts)
+        serviceStore = ServiceStore(accounts: accounts)
+    }
 
     /// Apply persisted settings (language, chaos switches) at launch.
     func bootstrap() {
@@ -321,6 +332,12 @@ final class KycStore {
         guard s.app.status.lowercased() == "submitted" else { return s.app }
         s.app.status = "approved"
         return write(s)
+    }
+
+    /// The stored file for an uploaded document id, if any.
+    func fileFor(docId: String) -> URL? {
+        let files = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+        return files.first { $0.lastPathComponent.hasPrefix("\(docId)_") }
     }
 
     func reset() {

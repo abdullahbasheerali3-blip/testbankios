@@ -53,12 +53,14 @@ struct AppRoot: View {
                 HomeShell(displayName: displayName, onLogout: logout)
             } else if let token = otpToken {
                 OtpScreen(otpToken: token, onBack: { otpToken = nil }, onVerified: { user in
+                    addInbox("security", tr("nf_signin_title"), tr("nf_signin_body"))
                     displayName = name(for: user)
                     authenticated = true
                     otpToken = nil
                 })
             } else {
                 LoginScreen(onOtpRequired: { otpToken = $0 }, onAuthenticated: { user in
+                    addInbox("security", tr("nf_signin_title"), tr("nf_signin_body"))
                     displayName = name(for: user)
                     authenticated = true
                     otpToken = nil
@@ -79,6 +81,13 @@ struct AppRoot: View {
     }
 
     private func bootstrap() async {
+        // A locally created account was signed in last time: restore it without touching the API.
+        if let localUser = Services.shared.localAccounts.activeUser() {
+            displayName = localUser.displayName.isBlank ? localUser.username : localUser.displayName
+            authenticated = true
+            ready = true
+            return
+        }
         authenticated = !(Services.shared.session.cookie ?? "").isEmpty
         if authenticated {
             switch await apiCall({ try await ApiClient.shared.me() }) {
