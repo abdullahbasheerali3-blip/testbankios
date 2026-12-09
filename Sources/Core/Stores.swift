@@ -17,6 +17,7 @@ final class Services {
     let serviceStore: ServiceStore
     let notifications = NotificationStore()
     let cards = CardStore()
+    let insurance = InsuranceStore()
 
     private init() {
         let accounts = LocalAccountStore()

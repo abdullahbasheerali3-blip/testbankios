@@ -1,6 +1,8 @@
 # Expleo Test Bank - iOS (SwiftUI)
 
-Native SwiftUI port of the Android app in `../app`. Same screens, same backend
+Native SwiftUI port of the Android app in `../expleotestbankandroid`, including the on-device local-account
+backend, banking extras (register, cards, cheques, UPI, locator, notifications) and the full Insurance suite
+(business + motor quotes, policies, claims, partner commissions). Same screens, same backend
 (`http://20.67.48.181/`), same automation identifiers (`accessibilityIdentifier` = Android `testTag`).
 
 ## Getting an installable IPA (no Mac needed)
@@ -23,7 +25,12 @@ With Settings -> Chaos lab -> "Alternate locator fields" they get a `chaos_` pre
 
 ## Layout
 
-- `Sources/Core` - models, API client, stores (session, settings, MPIN, Keychain, KYC), localisation, biometrics, notifications
+- `Sources/Core` - models, API client, stores (session, settings, MPIN, Keychain, KYC, local accounts, cards, services, insurance), insurance/motor/commission engines, localisation, biometrics, notifications
 - `Sources/UI` - theme, design components, shared widgets
 - `Sources/Screens` - feature screens
 - `Resources` - assets, `en`/`ar` `Localizable.strings` (generated from Android strings by `scripts/gen_strings.py`)
+
+## Tests
+
+`Tests/InsuranceParityTests.swift` ports the Android `InsuranceParityTest` (expected values from the original Node pricing).
+Run with `xcodebuild test -scheme ExpleoTestBank -destination 'platform=iOS Simulator,name=iPhone 15'`.
