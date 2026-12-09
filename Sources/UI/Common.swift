@@ -302,7 +302,7 @@ struct AppTextField: View {
                     TextField(placeholder, text: $text)
                         .keyboardType(keyboard)
                         .textInputAutocapitalization(capitalization)
-                        .autocorrectionDisabled(keyboard != .default || capitalization == .never)
+                        .autocorrectionDisabled(keyboard != .default || String(describing: capitalization) == String(describing: TextInputAutocapitalization.never))
                 }
             }
             .font(AppFont.bodyLarge)

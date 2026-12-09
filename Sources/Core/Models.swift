@@ -603,36 +603,43 @@ extension Transaction {
 struct AccountPage: Decodable {
     var items: [Account] = []
     enum CodingKeys: String, CodingKey { case items }
+    init() {}
     init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); items = c.v(.items, []) }
 }
 struct BeneficiaryPage: Decodable {
     var items: [Beneficiary] = []
     enum CodingKeys: String, CodingKey { case items }
+    init() {}
     init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); items = c.v(.items, []) }
 }
 struct CardPage: Decodable {
     var items: [BankCard] = []
     enum CodingKeys: String, CodingKey { case items }
+    init() {}
     init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); items = c.v(.items, []) }
 }
 struct StandingOrderPage: Decodable {
     var items: [StandingOrder] = []
     enum CodingKeys: String, CodingKey { case items }
+    init() {}
     init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); items = c.v(.items, []) }
 }
 struct KycDocumentPage: Decodable {
     var items: [KycDocument] = []
     enum CodingKeys: String, CodingKey { case items }
+    init() {}
     init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); items = c.v(.items, []) }
 }
 struct LoanPage: Decodable {
     var items: [Loan] = []
     enum CodingKeys: String, CodingKey { case items }
+    init() {}
     init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); items = c.v(.items, []) }
 }
 struct LoanApplicationPage: Decodable {
     var items: [LoanApplication] = []
     enum CodingKeys: String, CodingKey { case items }
+    init() {}
     init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); items = c.v(.items, []) }
 }
 
@@ -658,10 +665,12 @@ struct TransactionPage: Decodable {
 struct OtpResponse: Decodable {
     var user: User = User()
     enum CodingKeys: String, CodingKey { case user }
+    init() {}
     init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); user = c.v(.user, User()) }
 }
 struct SessionResponse: Decodable {
     var user: User? = nil
     enum CodingKeys: String, CodingKey { case user }
+    init() {}
     init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); user = c.o(.user) }
 }

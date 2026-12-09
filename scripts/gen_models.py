@@ -145,11 +145,13 @@ struct TransactionPage: Decodable {
 struct OtpResponse: Decodable {
     var user: User = User()
     enum CodingKeys: String, CodingKey { case user }
+    init() {}
     init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); user = c.v(.user, User()) }
 }
 struct SessionResponse: Decodable {
     var user: User? = nil
     enum CodingKeys: String, CodingKey { case user }
+    init() {}
     init(from decoder: Decoder) throws { let c = try decoder.container(keyedBy: CodingKeys.self); user = c.o(.user) }
 }
 '''
@@ -175,7 +177,7 @@ for name, fields in spec.items():
 
 out.append("// MARK: - Paged list wrappers (server returns { items: [...] })\n")
 for p, item in pages.items():
-    out.append(f"struct {p}: Decodable {{\n    var items: [{item}] = []\n    enum CodingKeys: String, CodingKey {{ case items }}\n    init(from decoder: Decoder) throws {{ let c = try decoder.container(keyedBy: CodingKeys.self); items = c.v(.items, []) }}\n}}")
+    out.append(f"struct {p}: Decodable {{\n    var items: [{item}] = []\n    enum CodingKeys: String, CodingKey {{ case items }}\n    init() {{}}\n    init(from decoder: Decoder) throws {{ let c = try decoder.container(keyedBy: CodingKeys.self); items = c.v(.items, []) }}\n}}")
 out.append(FOOTER)
 
 path = os.path.join(os.path.dirname(__file__), "..", "Sources", "Core", "Models.swift")

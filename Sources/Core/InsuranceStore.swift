@@ -398,8 +398,8 @@ final class InsuranceStore: ObservableObject {
         return q
     }
 
-    func priceOf(_ q: InsQuote) -> PriceResult { InsuranceEngine.calculate(q.input, q.loadingPct, q.ncdVoid) }
-    func priceOf(_ p: InsPolicy) -> PriceResult { InsuranceEngine.calculate(p.input, p.loadingPct, p.ncdVoid) }
+    func priceOf(_ q: InsQuote) -> PriceResult { InsuranceEngine.calculate(q.input, loadingPct: q.loadingPct, ncdVoid: q.ncdVoid) }
+    func priceOf(_ p: InsPolicy) -> PriceResult { InsuranceEngine.calculate(p.input, loadingPct: p.loadingPct, ncdVoid: p.ncdVoid) }
 
     /// upcoming | active | expired | cancelled
     func policyState(_ p: InsPolicy) -> String {
@@ -1149,7 +1149,7 @@ final class InsuranceStore: ObservableObject {
             validUntil: InsDate.plusDays(t, 30)
         )
         let start = InsDate.plusDays(t, -180)
-        let pricing = InsuranceEngine.calculate(input, 0, false)
+        let pricing = InsuranceEngine.calculate(input, loadingPct: 0, ncdVoid: false)
         let policy = InsPolicy(
             policyNumber: "POL-DEMO01", quoteReference: "ETI-SEED01", name: "Demo Customer", email: email,
             tradingName: "Demo Digital Ltd", address: "1 Demo Street, London, EC1A 1BB", input: input,
