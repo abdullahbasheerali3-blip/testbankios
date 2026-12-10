@@ -17,7 +17,7 @@ workflows:
         script: brew install xcodegen
       - name: Generate Xcode project
         script: xcodegen generate
-      - name: Build (ad-hoc signed, device SDK)
+      - name: Build (unsigned, device SDK)
         script: |
           set -o pipefail
           xcodebuild \
@@ -26,12 +26,15 @@ workflows:
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="-" CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
             build | tee build.log | tail -n 400
-      - name: Package unsigned IPA
+      - name: Ad-hoc sign and package IPA
         script: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/ExpleoTestBank.app Payload/
+          # Ad-hoc sign after the build (xcodebuild refuses ad-hoc signing on the iOS 27 SDK).
+          codesign --force --deep --sign - Payload/ExpleoTestBank.app
+          codesign --verify --verbose Payload/ExpleoTestBank.app
           zip -qry ExpleoTestBank-unsigned.ipa Payload
     artifacts:
       - ExpleoTestBank-unsigned.ipa
